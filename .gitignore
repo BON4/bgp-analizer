@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Go
+/bin/
+*.test
+*.out
+
+# Data and raw archives (AGENTS.md rule 9: do not store large archives in Git)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/manifests/*
+!data/manifests/.gitkeep
+
+# Experiment outputs
+experiments/results/*
+!experiments/results/.gitkeep
+
+# Logs and local temp files
+*.log
+.DS_Store
+*.swp
+.idea/
+.vscode/

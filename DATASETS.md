@@ -45,7 +45,7 @@ https://github.com/li-ch/bgp-incidents — перед использование
 12. Использовать наблюдения для реалистичных FRR-сценариев.
 
 ## Ground Truth
-Лабораторный журнал содержит scenario_id, incident_id, class, seed, injection start/end UTC, topology version, affected peers и prefixes. Это отдельный источник разметки, не feature input. Для лабораторных примеров использовать документальные IP диапазоны.
+Лабораторный журнал содержит `scenario_id`, `incident_id`, `class`, `seed`, `injection_start_utc`, `injection_end_utc`, `topology_version`, ссылку на `topology_graph.json`, `affected_peers`, `affected_prefixes`, а также опциональные поля локализации эпицентра (`root_cause_node_id`, `root_cause_edge_id` — задел под отложенное расширение E10 / ST-GNN). Это отдельный источник разметки, не feature input. Для лабораторных примеров использовать документальные IP диапазоны.
 
 ## Воспроизводимость
 Для каждого набора фиксировать URL, дату загрузки, временной диапазон, collector, checksum, фильтры, версию BGPStream, число исходных/обработанных записей. Raw хранить отдельно и не перезаписывать.

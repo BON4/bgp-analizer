@@ -1,0 +1,51 @@
+# Pilot RIPE RIS experiment configuration (10-minute slice = 2 five-minute UPDATE files)
+# Kept intentionally small for fast, reproducible Stage 1 verification.
+
+experiment:
+  name: "pilot_rrc00_20240115_10m"
+  stage: "phase_a_data_exploration"
+  seed: 42
+  notes: "10-minute pilot slice from RIPE RIS rrc00 (2024-01-15 00:00-00:10 UTC). Non-causal exploration only."
+
+ingestion:
+  source_type: "mrt"
+  project: "ris"
+  collector: "rrc00"
+  start_time_utc: "2024-01-15T00:00:00Z"
+  end_time_utc: "2024-01-15T00:10:00Z"
+  record_type: "updates"
+  raw_dir: "data/raw/ripe_ris"
+  processed_dir: "data/processed/ripe_ris"
+  manifests_dir: "data/manifests"
+  output_format: "both"
+  max_records: null
+
+analysis:
+  output_dir: "experiments/results/pilot_rrc00_20240115_10m/analysis"
+  time_bin_seconds: 10
+  burst_zscore_thresholds: [3.0, 5.0, 10.0]
+  burst_abs_thresholds: [1000, 3000, 5000]
+  top_n_prefixes: 20
+  top_n_peers: 20
+
+correlation:
+  methods:
+    - name: "fixed_10s_peer"
+      window_type: "fixed"
+      window_size_seconds: 10
+      step_seconds: 10
+      grouping_key: "peer"
+      min_updates: 1
+    - name: "sliding_10s_step5s_peer"
+      window_type: "sliding"
+      window_size_seconds: 10
+      step_seconds: 5
+      grouping_key: "peer"
+      min_updates: 1
+    - name: "fixed_30s_peer"
+      window_type: "fixed"
+      window_size_seconds: 30
+      step_seconds: 30
+      grouping_key: "peer"
+      min_updates: 1
+  output_dir: "experiments/results/pilot_rrc00_20240115_10m/correlation"

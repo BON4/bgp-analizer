@@ -1,0 +1,118 @@
+{
+  "schema_version": "1.0",
+  "topology_version": "topo_4node_diamond_v1",
+  "description": "4-node FRRouting eBGP diamond topology with BMP telemetry on r1 (AS 65001) and documentary RFC 5737 origin prefixes on r4 (AS 65004).",
+  "frr_image": "quay.io/frrouting/frr:10.2.1",
+  "bgp_timers": {
+    "keepalive_seconds": 3,
+    "hold_seconds": 9,
+    "advertisement_interval_seconds": 0
+  },
+  "bmp_collector": {
+    "container_name": "bgp-poc-bmp-collector",
+    "address": "10.100.0.10",
+    "port": 11019,
+    "monitored_routers": ["r1"]
+  },
+  "nodes": [
+    {
+      "node_id": "r1",
+      "container_name": "bgp-poc-r1",
+      "role": "edge_bmp_monitor",
+      "asn": 65001,
+      "router_id": "10.255.0.1",
+      "bmp_enabled": true,
+      "interfaces": {
+        "net_mgmt": "10.100.0.11",
+        "net_r1_r2": "10.100.12.11",
+        "net_r1_r3": "10.100.13.11"
+      }
+    },
+    {
+      "node_id": "r2",
+      "container_name": "bgp-poc-r2",
+      "role": "transit_primary",
+      "asn": 65002,
+      "router_id": "10.255.0.2",
+      "bmp_enabled": false,
+      "interfaces": {
+        "net_r1_r2": "10.100.12.12",
+        "net_r2_r4": "10.100.24.12"
+      }
+    },
+    {
+      "node_id": "r3",
+      "container_name": "bgp-poc-r3",
+      "role": "transit_secondary",
+      "asn": 65003,
+      "router_id": "10.255.0.3",
+      "bmp_enabled": false,
+      "interfaces": {
+        "net_r1_r3": "10.100.13.13",
+        "net_r3_r4": "10.100.34.13"
+      }
+    },
+    {
+      "node_id": "r4",
+      "container_name": "bgp-poc-r4",
+      "role": "origin_client",
+      "asn": 65004,
+      "router_id": "10.255.0.4",
+      "bmp_enabled": false,
+      "interfaces": {
+        "net_r2_r4": "10.100.24.14",
+        "net_r3_r4": "10.100.34.14"
+      },
+      "baseline_prefixes": [
+        "192.0.2.0/25",
+        "192.0.2.128/25",
+        "198.51.100.0/25",
+        "198.51.100.128/25",
+        "203.0.113.0/25",
+        "203.0.113.128/25"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "edge_id": "r1-r2",
+      "src_node": "r1",
+      "dst_node": "r2",
+      "src_ip": "10.100.12.11",
+      "dst_ip": "10.100.12.12",
+      "src_asn": 65001,
+      "dst_asn": 65002,
+      "session_type": "ebgp"
+    },
+    {
+      "edge_id": "r1-r3",
+      "src_node": "r1",
+      "dst_node": "r3",
+      "src_ip": "10.100.13.11",
+      "dst_ip": "10.100.13.13",
+      "src_asn": 65001,
+      "dst_asn": 65003,
+      "session_type": "ebgp"
+    },
+    {
+      "edge_id": "r2-r4",
+      "src_node": "r2",
+      "dst_node": "r4",
+      "src_ip": "10.100.24.12",
+      "dst_ip": "10.100.24.14",
+      "src_asn": 65002,
+      "dst_asn": 65004,
+      "session_type": "ebgp"
+    },
+    {
+      "edge_id": "r3-r4",
+      "src_node": "r3",
+      "dst_node": "r4",
+      "src_ip": "10.100.34.13",
+      "dst_ip": "10.100.34.14",
+      "src_asn": 65003,
+      "dst_asn": 65004,
+      "session_type": "ebgp"
+    }
+  ]
+}

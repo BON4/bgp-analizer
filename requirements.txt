@@ -1,0 +1,7 @@
+matplotlib>=3.8
+numpy>=1.26
+pandas>=2.2
+pyarrow>=17.0
+PyYAML>=6.0
+requests>=2.31
+pytest>=8.0

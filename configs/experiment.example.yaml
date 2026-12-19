@@ -1,0 +1,53 @@
+# Example configuration for BGP Event Intelligence POC (Stage 1: Data Exploration & Correlation)
+# All timestamps MUST be UTC (ISO-8601 with trailing 'Z').
+# Note: Public RIPE RIS / RouteViews streams do NOT carry confirmed causal Ground Truth labels.
+
+experiment:
+  name: "pilot_ripe_ris_rrc00"
+  stage: "phase_a_data_exploration"
+  seed: 42
+  notes: "Small pilot slice from RIPE RIS rrc00 for exploratory analysis and correlator validation."
+
+ingestion:
+  source_type: "mrt"
+  project: "ris"
+  collector: "rrc00"
+  # Small pilot window (15 minutes = 3 five-minute RIPE RIS updates files)
+  start_time_utc: "2024-01-15T00:00:00Z"
+  end_time_utc: "2024-01-15T00:15:00Z"
+  record_type: "updates"
+  raw_dir: "data/raw/ripe_ris"
+  processed_dir: "data/processed/ripe_ris"
+  manifests_dir: "data/manifests"
+  output_format: "parquet" # "jsonl" or "parquet" (or "both")
+  # Optional limit for smoke tests (null = process all records in the time range)
+  max_records: null
+
+analysis:
+  output_dir: "experiments/results/pilot_ripe_ris_rrc00/analysis"
+  time_bin_seconds: 10
+  # Multiple burst thresholds (updates per bin or multiplier over median/MAD)
+  burst_zscore_thresholds: [3.0, 5.0, 10.0]
+  burst_abs_thresholds: [500, 1000, 5000]
+  top_n_prefixes: 20
+  top_n_peers: 20
+
+correlation:
+  # Supported in Stage 1: "fixed", "sliding"
+  # Planned for later stages: "idle_time", "hybrid"
+  methods:
+    - name: "fixed_10s_peer"
+      window_type: "fixed"
+      window_size_seconds: 10
+      step_seconds: 10
+      grouping_key: "peer" # "peer", "global", "collector", "combined"
+      min_updates: 1
+    - name: "sliding_10s_step5s_peer"
+      window_type: "sliding"
+      window_size_seconds: 10
+      step_seconds: 5
+      grouping_key: "peer"
+      min_updates: 1
+  # Candidate Δt values from SPEC.md (seconds)
+  candidate_delta_t_seconds: [1, 5, 10, 30]
+  output_dir: "experiments/results/pilot_ripe_ris_rrc00/correlation"
