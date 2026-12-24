@@ -51,6 +51,19 @@
 - **Решение/обоснование:** Выбран вариант (2): Go 1.25.1 установлен, zero-dependency реализация компилируется за доли секунды, потребляет минимальную RAM, поддерживает `Initiation`, `Peer Up`, `Peer Down` (с reason code), `Route Monitoring` (A/W, 4-byte `AS_PATH`, `NEXT_HOP`, `LOCAL_PREF`, `MED`, `COMMUNITIES`, флаг `post_policy`) и сохраняет сырые фреймы для offline replay.
 - **Последствия:** Код BMP-декодера покрывается unit-тестами (`go test ./...`) и валидируется вживую на реальном FRR testbed (эксперимент E1).
 
+### ADR-010 (2026-12-19) — Реализация GBDT для Фазы D: LightGBM + TreeSHAP
+- **Статус:** `proposed` (относится к открытому решению #6)
+- **Контекст:** Основная модель POC (`ADR-006`) должна нативно поддерживать пропуски `NaN` (недоступные поля MRT вроде `peer_state_change_count = NaN`) и обеспечивать точный, быстрый и детерминированный `TreeSHAP` в мультиклассовой постановке.
+- **Варианты:** (1) `sklearn.ensemble.HistGradientBoostingClassifier`; (2) `lightgbm.LGBMClassifier`; (3) `xgboost.XGBClassifier`.
+- **Решение/обоснование:** Выбран `LightGBM` (`LGBMClassifier`): нативная обработка `NaN`, встроенная совместимость с `shap.TreeExplainer` и нативным `pred_contrib=True` для мультикласса (быстрый точный TreeSHAP за единицы мс, соблюдающий локальную аддитивность), минимальный footprint и полная совместимость со `scikit-learn` API.
+- **Последствия:** В зависимости добавляются `scikit-learn`, `lightgbm` и `shap`; все модели (Threshold, Structural Rules, Random Forest, LightGBM) сравниваются на строго одинаковых group-aware splits.
+
+### ADR-011 (2026-12-19) — Топологическая инвариантность признаков GBDT (вывод из Эксперимента E7)
+- **Статус:** `accepted`
+- **Контекст:** В эксперименте E7 (zero-shot перенос с 4-узловой топологии `topo_4node_diamond_v1` на 6-узловую `topo_6node_2tier_v1` с длиной `AS_PATH` на +1 хоп больше) базовый `LightGBM` (`colsample_bytree=1.0`, все 33 признака) снизил Macro-F1 с `0.903` до `0.595` из-за shortcut learning на абсолютной длине `as_path_length_mean`.
+- **Решение/обоснование:** Зафиксирован топологически-инвариантный режим `GBDT (LightGBM)` (`colsample_bytree=0.6`, `subsample=0.85`, опора на относительный `as_path_length_delta_prev_window` вместо абсолютного `as_path_length_mean`), восстановивший E7 Macro-F1 с `0.595` до **`0.905`** (+0.310) без потери качества в 15-fold LORO CV.
+- **Последствия:** В финальной матрице E3/E7 публикуются оба варианта (`gbdt_lightgbm` и `gbdt_topo_invariant`) для полной прозрачности ablation-исследования.
+
 ## Предложенные решения (Этап 1 — Data Exploration и прототип коррелятора)
 
 ### ADR-001 (2026-12-19) — Изолированный запуск CAIDA BGPStream через Docker

@@ -147,15 +147,21 @@ def inject_scenario(
     flaps: int = 4,
     flap_interval_sec: float = 1.0,
     hold_down_sec: float = 4.0,
+    post_injection_quiet_sec: float = 3.0,
     restore_after: bool = True,
+    topology_graph_path: Optional[Path] = None,
+    containers: tuple[str, ...] = ("bgp-poc-r1", "bgp-poc-r2", "bgp-poc-r3", "bgp-poc-r4"),
+    remote_link_neighbor: str = "10.100.24.14",
+    remote_link_edge_id: str = "r2-r4",
 ) -> GroundTruthEntry:
     """Inject one controlled BGP scenario and write its independent Ground Truth entry."""
     rng = random.Random(seed)
-    topo = json.loads(TOPOLOGY_GRAPH_PATH.read_text(encoding="utf-8"))
+    topo_path = topology_graph_path or TOPOLOGY_GRAPH_PATH
+    topo = json.loads(topo_path.read_text(encoding="utf-8"))
     topo_version = str(topo["topology_version"])
 
-    logger.info("Verifying baseline FRR BGP convergence before scenario=%s", scenario)
-    pre_states = wait_for_bgp_established()
+    logger.info("Verifying baseline FRR BGP convergence before scenario=%s (topo=%s)", scenario, topo_version)
+    pre_states = wait_for_bgp_established(containers=containers)
     pre_bmp = _get_bmp_targets_text("bgp-poc-r1")
     frr_ver = _get_frr_version("bgp-poc-r1")
 
@@ -187,12 +193,14 @@ def inject_scenario(
         injection_end = datetime.now(timezone.utc)
         post_states = {"r1": _get_bgp_summary_json("bgp-poc-r1").get("peers", {})}
         if restore_after:
+            # Wait > tau_idle before restoring so recovery does not merge into PEER_FAILURE
+            time.sleep(post_injection_quiet_sec)
             logger.info("Restoring r2 -> r1 after PEER_FAILURE observation window")
             _docker_vtysh(
                 "bgp-poc-r2",
                 ["configure terminal", "router bgp 65002", "no neighbor 10.100.12.11 shutdown", "end"],
             )
-            wait_for_bgp_established()
+            wait_for_bgp_established(containers=containers)
         notes = "Direct eBGP session r1-r2 administratively shut down on r2; BMP emits Peer Down."
 
     elif scenario == "CLIENT_RECONNECT":
@@ -211,7 +219,7 @@ def inject_scenario(
             "bgp-poc-r2",
             ["configure terminal", "router bgp 65002", "no neighbor 10.100.12.11 shutdown", "end"],
         )
-        wait_for_bgp_established()
+        wait_for_bgp_established(containers=containers)
         injection_end = datetime.now(timezone.utc)
         post_states = {"r1": _get_bgp_summary_json("bgp-poc-r1").get("peers", {})}
         notes = "Direct eBGP session r1-r2 bounced (Peer Down -> Peer Up -> full re-advertisement)."
@@ -259,6 +267,7 @@ def inject_scenario(
         injection_end = datetime.now(timezone.utc)
         post_states = {"r1": _get_bgp_summary_json("bgp-poc-r1").get("peers", {})}
         if restore_after:
+            time.sleep(post_injection_quiet_sec)
             _docker_vtysh(
                 "bgp-poc-r2",
                 [
@@ -278,23 +287,24 @@ def inject_scenario(
         affected_peers = ["10.100.12.12"]
         affected_prefixes = list(BASELINE_PREFIXES)
         root_node = "r2"
-        root_edge = "r2-r4"
-        params = {"hold_down_sec": hold_down_sec, "restore_after": restore_after}
-        logger.info("Injecting TOPOLOGY_CHANGE: shutting down remote link r2-r4 (10.100.24.14)")
+        root_edge = remote_link_edge_id
+        params = {"hold_down_sec": hold_down_sec, "restore_after": restore_after, "remote_neighbor": remote_link_neighbor}
+        logger.info("Injecting TOPOLOGY_CHANGE: shutting down remote link %s (%s)", remote_link_edge_id, remote_link_neighbor)
         _docker_vtysh(
             "bgp-poc-r2",
-            ["configure terminal", "router bgp 65002", "neighbor 10.100.24.14 shutdown", "end"],
+            ["configure terminal", "router bgp 65002", f"neighbor {remote_link_neighbor} shutdown", "end"],
         )
         time.sleep(hold_down_sec)
         injection_end = datetime.now(timezone.utc)
         post_states = {"r1": _get_bgp_summary_json("bgp-poc-r1").get("peers", {})}
         if restore_after:
+            time.sleep(post_injection_quiet_sec)
             _docker_vtysh(
                 "bgp-poc-r2",
-                ["configure terminal", "router bgp 65002", "no neighbor 10.100.24.14 shutdown", "end"],
+                ["configure terminal", "router bgp 65002", f"no neighbor {remote_link_neighbor} shutdown", "end"],
             )
-            wait_for_bgp_established()
-        notes = "Remote transit-origin link r2-r4 shut down; r1-r2 session remains UP while r2 withdraws r4 prefixes."
+            wait_for_bgp_established(containers=containers)
+        notes = f"Remote transit link {remote_link_edge_id} shut down; r1-r2 session remains UP while r2 reroutes/withdraws r4 prefixes."
 
     elif scenario == "NORMAL_CONVERGENCE":
         prefixes = _make_doc_slash28_prefixes("198.51.100", prefix_count)
@@ -309,6 +319,7 @@ def inject_scenario(
         injection_end = datetime.now(timezone.utc)
         post_states = {"r1": _get_bgp_summary_json("bgp-poc-r1").get("peers", {})}
         if restore_after:
+            time.sleep(post_injection_quiet_sec)
             _withdraw_prefixes_on_r4(prefixes)
             time.sleep(2.0)
         notes = "Single clean prefix addition on r4 converging across both transit paths."
@@ -327,9 +338,55 @@ def inject_scenario(
         injection_end = datetime.now(timezone.utc)
         post_states = {"r1": _get_bgp_summary_json("bgp-poc-r1").get("peers", {})}
         if restore_after:
+            time.sleep(post_injection_quiet_sec)
             _withdraw_prefixes_on_r4(bg_prefixes[:1])
-            time.sleep(1.0)
+            time.sleep(1.5)
         notes = "Low-rate background observation window with a single isolated route update."
+
+    elif scenario == "UNKNOWN":
+        # E8 compound/unknown scenario: simultaneous POLICY_CHANGE on r2 + ROUTE_INSTABILITY flaps on r4 + PEER bounce
+        prefixes = _make_doc_slash28_prefixes("203.0.113", max(4, prefix_count // 2))
+        affected_peers = ["10.100.12.12", "10.100.13.13"]
+        affected_prefixes = sorted(set(BASELINE_PREFIXES) | set(prefixes))
+        root_node = "r2"
+        root_edge = "r1-r2"
+        params = {"compound": ["POLICY_CHANGE", "ROUTE_INSTABILITY"], "prefix_count": len(prefixes)}
+        logger.info("Injecting UNKNOWN (E8 compound: simultaneous POLICY_CHANGE + ROUTE_INSTABILITY)")
+        _docker_vtysh(
+            "bgp-poc-r2",
+            [
+                "configure terminal",
+                "route-map RM_TO_R1 permit 10",
+                "set as-path prepend 65002 65002 65002",
+                "set metric 450",
+                "set community 65002:777",
+                "end",
+                "clear bgp 10.100.12.11 soft out",
+            ],
+        )
+        for _ in range(2):
+            _announce_prefixes_on_r4(prefixes)
+            time.sleep(0.8)
+            _withdraw_prefixes_on_r4(prefixes)
+            time.sleep(0.8)
+        injection_end = datetime.now(timezone.utc)
+        post_states = {"r1": _get_bgp_summary_json("bgp-poc-r1").get("peers", {})}
+        if restore_after:
+            time.sleep(post_injection_quiet_sec)
+            _docker_vtysh(
+                "bgp-poc-r2",
+                [
+                    "configure terminal",
+                    "route-map RM_TO_R1 permit 10",
+                    "no set as-path prepend",
+                    "no set metric",
+                    "no set community",
+                    "end",
+                    "clear bgp 10.100.12.11 soft out",
+                ],
+            )
+            time.sleep(2.0)
+        notes = "E8 compound/out-of-distribution incident combining simultaneous policy prepend and prefix flapping."
     else:
         raise ValueError(f"Unsupported scenario: {scenario!r}")
 
@@ -344,7 +401,7 @@ def inject_scenario(
         injection_start_utc=injection_start,
         injection_end_utc=injection_end,
         topology_version=topo_version,
-        topology_graph_path=str(TOPOLOGY_GRAPH_PATH.relative_to(REPO_ROOT)),
+        topology_graph_path=str(topo_path.relative_to(REPO_ROOT)),
         affected_peers=affected_peers,
         affected_prefixes=affected_prefixes,
         root_cause_node_id=root_node,
@@ -384,6 +441,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
             "TOPOLOGY_CHANGE",
             "NORMAL_CONVERGENCE",
             "NORMAL_BACKGROUND",
+            "UNKNOWN",
         ],
     )
     parser.add_argument("--run-id", required=True, help="Experiment run identifier (matches BMP_RUN_ID).")

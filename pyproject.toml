@@ -9,12 +9,15 @@ description = "POC Network Event Intelligence Layer: BGP data ingestion, normali
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
+    "lightgbm>=4.3",
     "matplotlib>=3.8",
     "numpy>=1.26",
     "pandas>=2.2",
     "pyarrow>=17.0",
     "PyYAML>=6.0",
     "requests>=2.31",
+    "scikit-learn>=1.5",
+    "shap>=0.46",
 ]
 
 [project.optional-dependencies]

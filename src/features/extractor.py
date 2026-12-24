@@ -93,10 +93,13 @@ class EventFeatureVector:
     as_path_change_count: Optional[int]
     as_path_length_mean: Optional[float]
     as_path_length_std: Optional[float]
+    as_path_length_delta_prev_window: Optional[float]
     origin_as_change_count: Optional[int]
     next_hop_change_count: Optional[int]
     med_change_count: Optional[int]
+    med_present_fraction: Optional[float]
     community_change_count: Optional[int]
+    community_present_fraction: Optional[float]
 
     # Peer-state features (STRICTLY observability-aware: None for MRT!)
     peer_state_change_count: Optional[int]
@@ -140,10 +143,13 @@ NUMERIC_FEATURE_COLUMNS: tuple[str, ...] = (
     "as_path_change_count",
     "as_path_length_mean",
     "as_path_length_std",
+    "as_path_length_delta_prev_window",
     "origin_as_change_count",
     "next_hop_change_count",
     "med_change_count",
+    "med_present_fraction",
     "community_change_count",
+    "community_present_fraction",
     "peer_state_change_count",
     "peer_down_count",
     "peer_up_count",
@@ -192,8 +198,9 @@ def extract_event_features(
     event: CorrelatedEvent,
     records: Sequence[NormalizedBGPRecord],
     prev_window_prefixes: Optional[set[str]] = None,
+    prev_as_path_length_mean: Optional[float] = None,
     config: Optional[FeatureExtractionConfig] = None,
-) -> tuple[EventFeatureVector, set[str]]:
+) -> tuple[EventFeatureVector, set[str], Optional[float]]:
     """Extract an observability-aware feature vector for a single CorrelatedEvent."""
     t0 = time.perf_counter()
     cfg = config or FeatureExtractionConfig()
@@ -327,15 +334,30 @@ def extract_event_features(
     origin_change_val: Optional[int] = origin_as_changes if avail_as_path else None
     as_len_mean: Optional[float] = float(np.mean(as_path_lengths)) if avail_as_path else None
     as_len_std: Optional[float] = float(np.std(as_path_lengths, ddof=0)) if avail_as_path else None
+    as_len_delta: Optional[float] = (
+        round(as_len_mean - prev_as_path_length_mean, 6)
+        if (as_len_mean is not None and prev_as_path_length_mean is not None)
+        else None
+    )
 
     avail_next_hop = next_hop_observed > 0
     nh_change_val: Optional[int] = next_hop_changes if avail_next_hop else None
 
     avail_med = med_observed > 0
     med_change_val: Optional[int] = med_changes if avail_med else None
+    med_present_frac: Optional[float] = (
+        safe_ratio(med_observed, event.announcement_count)
+        if event.announcement_count > 0
+        else None
+    )
 
     avail_comm = comm_observed > 0
     comm_change_val: Optional[int] = comm_changes if avail_comm else None
+    comm_present_frac: Optional[float] = (
+        safe_ratio(comm_observed, event.announcement_count)
+        if event.announcement_count > 0
+        else None
+    )
 
     # STRICT Observability-Aware peer_state (AGENTS.md Rule 5 & ADR-006):
     # Only BMP provides local peer-session observability; MRT must NEVER report 0 as "no peer down".
@@ -389,10 +411,13 @@ def extract_event_features(
         as_path_change_count=as_path_change_val,
         as_path_length_mean=as_len_mean,
         as_path_length_std=as_len_std,
+        as_path_length_delta_prev_window=as_len_delta,
         origin_as_change_count=origin_change_val,
         next_hop_change_count=nh_change_val,
         med_change_count=med_change_val,
+        med_present_fraction=med_present_frac,
         community_change_count=comm_change_val,
+        community_present_fraction=comm_present_frac,
         peer_state_change_count=ps_changes,
         peer_down_count=ps_down,
         peer_up_count=ps_up,
@@ -404,7 +429,7 @@ def extract_event_features(
         avail_communities=avail_comm,
         avail_prev_window_overlap=avail_prev,
     )
-    return vec, all_prefixes
+    return vec, all_prefixes, as_len_mean
 
 
 def extract_features_from_correlation(
@@ -414,7 +439,7 @@ def extract_features_from_correlation(
     """Extract deterministic feature vectors for all events in a CorrelatorResult.
 
     Requires `CorrelatorConfig(retain_member_records=True)`.
-    Tracks `prev_window_prefixes` sequentially per `group_value` in chronological order.
+    Tracks `prev_window_prefixes` and `prev_as_path_length_mean` sequentially per `group_value`.
     """
     if correlator_result.events and not correlator_result.event_records:
         raise ValueError(
@@ -423,18 +448,23 @@ def extract_features_from_correlation(
 
     cfg = config or FeatureExtractionConfig()
     prev_prefixes_by_group: dict[str, set[str]] = {}
+    prev_as_len_by_group: dict[str, Optional[float]] = {}
     vectors: list[EventFeatureVector] = []
 
     for ev in correlator_result.events:
         members = correlator_result.event_records.get(ev.event_id, [])
         prev_set = prev_prefixes_by_group.get(ev.group_value)
-        vec, curr_prefixes = extract_event_features(
+        prev_as_len = prev_as_len_by_group.get(ev.group_value)
+        vec, curr_prefixes, curr_as_len = extract_event_features(
             event=ev,
             records=members,
             prev_window_prefixes=prev_set,
+            prev_as_path_length_mean=prev_as_len,
             config=cfg,
         )
         prev_prefixes_by_group[ev.group_value] = curr_prefixes
+        if curr_as_len is not None:
+            prev_as_len_by_group[ev.group_value] = curr_as_len
         vectors.append(vec)
 
     return vectors

@@ -1,0 +1,162 @@
+name: bgp-event-intelligence-frr-topo6
+
+services:
+  bmp-collector:
+    build:
+      context: ..
+      dockerfile: testbed/Dockerfile.bmp-collector
+    container_name: bgp-poc-bmp-collector
+    user: "${HOST_UID:-1000}:${HOST_GID:-999}"
+    command:
+      - "-listen=:11019"
+      - "-raw=/workspace/data/raw/frr_bmp/${BMP_RUN_ID:-topo6_e7}/session.bmpraw"
+      - "-decoded=/workspace/data/processed/frr_bmp/${BMP_RUN_ID:-topo6_e7}/decoded_bmp.jsonl"
+      - "-stats=/workspace/data/processed/frr_bmp/${BMP_RUN_ID:-topo6_e7}/collector_stats.json"
+    volumes:
+      - ../data:/workspace/data
+    networks:
+      net_mgmt:
+        ipv4_address: 10.100.0.10
+
+  r1:
+    image: quay.io/frrouting/frr:10.2.1
+    container_name: bgp-poc-r1
+    hostname: r1
+    privileged: true
+    sysctls:
+      - net.ipv4.ip_forward=1
+    volumes:
+      - ./frr/r1/daemons:/etc/frr/daemons:ro
+      - ./frr/r1/frr.conf:/etc/frr/frr.conf:ro
+      - ./frr/vtysh.conf:/etc/frr/vtysh.conf:ro
+    networks:
+      net_mgmt:
+        ipv4_address: 10.100.0.11
+      net_r1_r2:
+        ipv4_address: 10.100.12.11
+      net_r1_r3:
+        ipv4_address: 10.100.13.11
+    depends_on:
+      - bmp-collector
+
+  r2:
+    image: quay.io/frrouting/frr:10.2.1
+    container_name: bgp-poc-r2
+    hostname: r2
+    privileged: true
+    sysctls:
+      - net.ipv4.ip_forward=1
+    volumes:
+      - ./frr/common/daemons:/etc/frr/daemons:ro
+      - ./frr_topo6/r2/frr.conf:/etc/frr/frr.conf:ro
+      - ./frr/vtysh.conf:/etc/frr/vtysh.conf:ro
+    networks:
+      net_r1_r2:
+        ipv4_address: 10.100.12.12
+      net_r2_r5:
+        ipv4_address: 10.100.25.12
+
+  r3:
+    image: quay.io/frrouting/frr:10.2.1
+    container_name: bgp-poc-r3
+    hostname: r3
+    privileged: true
+    sysctls:
+      - net.ipv4.ip_forward=1
+    volumes:
+      - ./frr/common/daemons:/etc/frr/daemons:ro
+      - ./frr_topo6/r3/frr.conf:/etc/frr/frr.conf:ro
+      - ./frr/vtysh.conf:/etc/frr/vtysh.conf:ro
+    networks:
+      net_r1_r3:
+        ipv4_address: 10.100.13.13
+      net_r3_r6:
+        ipv4_address: 10.100.36.13
+
+  r5:
+    image: quay.io/frrouting/frr:10.2.1
+    container_name: bgp-poc-r5
+    hostname: r5
+    privileged: true
+    sysctls:
+      - net.ipv4.ip_forward=1
+    volumes:
+      - ./frr/common/daemons:/etc/frr/daemons:ro
+      - ./frr_topo6/r5/frr.conf:/etc/frr/frr.conf:ro
+      - ./frr/vtysh.conf:/etc/frr/vtysh.conf:ro
+    networks:
+      net_r2_r5:
+        ipv4_address: 10.100.25.15
+      net_r5_r4:
+        ipv4_address: 10.100.54.15
+
+  r6:
+    image: quay.io/frrouting/frr:10.2.1
+    container_name: bgp-poc-r6
+    hostname: r6
+    privileged: true
+    sysctls:
+      - net.ipv4.ip_forward=1
+    volumes:
+      - ./frr/common/daemons:/etc/frr/daemons:ro
+      - ./frr_topo6/r6/frr.conf:/etc/frr/frr.conf:ro
+      - ./frr/vtysh.conf:/etc/frr/vtysh.conf:ro
+    networks:
+      net_r3_r6:
+        ipv4_address: 10.100.36.16
+      net_r6_r4:
+        ipv4_address: 10.100.64.16
+
+  r4:
+    image: quay.io/frrouting/frr:10.2.1
+    container_name: bgp-poc-r4
+    hostname: r4
+    privileged: true
+    sysctls:
+      - net.ipv4.ip_forward=1
+    volumes:
+      - ./frr/common/daemons:/etc/frr/daemons:ro
+      - ./frr_topo6/r4/frr.conf:/etc/frr/frr.conf:ro
+      - ./frr/vtysh.conf:/etc/frr/vtysh.conf:ro
+    networks:
+      net_r5_r4:
+        ipv4_address: 10.100.54.14
+      net_r6_r4:
+        ipv4_address: 10.100.64.14
+
+networks:
+  net_mgmt:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.100.0.0/24
+  net_r1_r2:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.100.12.0/24
+  net_r1_r3:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.100.13.0/24
+  net_r2_r5:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.100.25.0/24
+  net_r3_r6:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.100.36.0/24
+  net_r5_r4:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.100.54.0/24
+  net_r6_r4:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.100.64.0/24

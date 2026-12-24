@@ -1,10 +1,61 @@
-"""Classification, calibration, and XAI package (planned for Phase D).
+"""Classification, post-hoc calibration, and Observability-Aware TreeSHAP XAI (Phase D)."""
 
-Per AGENTS.md, ROADMAP.md, and DECISIONS.md (ADR-005..ADR-008):
-- Stage 1 implements data exploration and minimal event correlation only.
-- Phase D will implement Threshold, Structural Rule-based, Random Forest baselines,
-  and the primary GBDT + Post-hoc Calibration + Observability-Aware TreeSHAP
-  (Incident Card + Faithfulness/Stability evaluation) pipeline within a <= 5 s budget
-  using group-aware train/validation/test splits on FRR/BMP Ground Truth data.
-- Topological epicenter localization (ST-GNN) is deferred beyond the base POC (Phase E+).
-"""
+from src.classification.calibration import (
+    TemperatureScaler,
+    UnknownThresholdResult,
+    apply_unknown_threshold,
+    expected_calibration_error,
+    multiclass_brier_score,
+    tune_unknown_threshold,
+)
+from src.classification.dataset import (
+    KNOWN_CLASSES,
+    MODEL_FEATURE_COLUMNS,
+    GroupSplitResult,
+    align_features_with_ground_truth,
+    build_leave_one_run_out_splits,
+    extract_X_y,
+    extract_availability_df,
+    group_aware_train_val_test_split,
+)
+from src.classification.models import (
+    GBDTModel,
+    RandomForestBaseline,
+    StructuralRuleBaseline,
+    ThresholdBaseline,
+)
+from src.classification.xai import (
+    IncidentCard,
+    ObservabilityAwareTreeSHAP,
+    SHAPFactor,
+    audit_mrt_observability_soundness,
+    evaluate_faithfulness,
+    evaluate_stability,
+)
+
+__all__ = [
+    "GBDTModel",
+    "GroupSplitResult",
+    "IncidentCard",
+    "KNOWN_CLASSES",
+    "MODEL_FEATURE_COLUMNS",
+    "ObservabilityAwareTreeSHAP",
+    "RandomForestBaseline",
+    "SHAPFactor",
+    "StructuralRuleBaseline",
+    "TemperatureScaler",
+    "ThresholdBaseline",
+    "UnknownThresholdResult",
+    "align_features_with_ground_truth",
+    "apply_unknown_threshold",
+    "audit_mrt_observability_soundness",
+    "build_leave_one_run_out_splits",
+    "evaluate_faithfulness",
+    "evaluate_stability",
+    "expected_calibration_error",
+    "extract_X_y",
+    "extract_availability_df",
+    "group_aware_train_val_test_split",
+    "multiclass_brier_score",
+    "tune_unknown_threshold",
+]

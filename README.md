@@ -2,8 +2,8 @@
 
 Исследовательский прототип (POC) системы корреляции и классификации массовых BGP-событий для выявления причин изменений маршрутной информации.
 
-> **Статус реализации:** завершены **Фаза A (Data Exploration RIPE RIS/MRT)**, **Фаза B (FRR/BMP testbed + Go BMP Collector + Ground Truth, E1)** и **Фаза C (Correlator `fixed`/`sliding`/`idle_time`/`hybrid` + Observability-Aware Feature Extractor + E2 replay-оценка)**.
-> Baselines (`Threshold`, `Structural Rule-based`, `Random Forest`) и основная XAI-модель (`GBDT + Post-hoc Calibration + Observability-Aware TreeSHAP / Incident Cards + Faithfulness/Stability`, Phase D, бюджет `≤ 5 s`) планируются на следующем этапе. Топологическая локализация эпицентра (`ST-GNN`) отложена на Phase E+ (см. `DECISIONS.md`).
+> **Статус реализации:** завершён **полный цикл POC (Фазы A–E: эксперименты E1–E5, E7, E8, E9)** — сводный научный отчёт доступен в [`PHASE_E_REPORT.md`](PHASE_E_REPORT.md).
+> Топологическая локализация эпицентра (`ST-GNN`, Phase E+ / E10) отложена как следующее расширение (ADR-008); поля эпицентра и `topology_graph.json` уже интегрированы в Ground Truth.
 
 ---
 
@@ -11,6 +11,7 @@
 
 - `AGENTS.md` — обязательные методологические и инженерные правила.
 - `PROJECT_AUDIT.md` — аудит репозитория, окружения и ограничений.
+- `PHASE_E_REPORT.md` — итоговый экспериментальный отчёт POC (E1–E9, 95% CI, E7 перенос 4→6 узлов, RIPE RIS vs RouteViews, TreeSHAP Faithfulness/Stability).
 - `SPEC.md` — техническое задание POC.
 - `ARCHITECTURE.md` — архитектура, границы компонентов и контракты.
 - `DATASETS.md` — источники данных (FRR/BMP, RIPE RIS, RouteViews), ограничения и Ground Truth.
@@ -197,7 +198,21 @@ docker compose -f testbed/docker-compose.yml down
   --window-type hybrid --window-size 10 --idle-timeout 2 --grouping-key global
 ```
 
-### Шаг 7. Запуск тестов (Go + Python)
+### Шаг 7. Обучение моделей, калибровка, UNKNOWN и Observability-Aware TreeSHAP (Фаза D — E3/E8/E9)
+
+```bash
+# Сбор многораундового FRR/BMP датасета с разными seed и E8 compound UNKNOWN
+.venv/bin/python testbed/scenarios/collect_dataset.py --run-id phase_d_dataset_01 --num-rounds 6 --include-e8-unknown 3
+
+# Запуск полного сравнения моделей (E3), калибровки/UNKNOWN (E8) и XAI Faithfulness/Stability/MRT Audit (E9)
+.venv/bin/python scripts/analyze/run_phase_d_experiments.py \
+  --bmp-features data/processed/frr_bmp/phase_d_dataset_01/features_hybrid_2s_10s.parquet \
+  --ground-truth data/processed/frr_bmp/phase_d_dataset_01/ground_truth.jsonl \
+  --mrt-features experiments/results/pilot_rrc00_20240115_10m/features/hybrid_2s_10s_peer.parquet \
+  --output-dir experiments/results/phase_d_e3_e8_e9
+```
+
+### Шаг 8. Запуск тестов (Go + Python)
 
 ```bash
 go test -v ./...

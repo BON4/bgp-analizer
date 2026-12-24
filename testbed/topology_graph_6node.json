@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "topology_version": "topo_6node_2tier_v1",
+  "description": "Alternative 6-node 2-tier FRRouting topology for Experiment E7 (topology transfer robustness): adds aggregation tier r5 (AS 65005) and r6 (AS 65006), increasing baseline AS_PATH length by +1 hop.",
+  "frr_image": "quay.io/frrouting/frr:10.2.1",
+  "nodes": [
+    {"node_id": "r1", "container_name": "bgp-poc-r1", "role": "edge_bmp_monitor", "asn": 65001, "bmp_enabled": true},
+    {"node_id": "r2", "container_name": "bgp-poc-r2", "role": "transit_tier1_a", "asn": 65002, "bmp_enabled": false},
+    {"node_id": "r3", "container_name": "bgp-poc-r3", "role": "transit_tier1_b", "asn": 65003, "bmp_enabled": false},
+    {"node_id": "r5", "container_name": "bgp-poc-r5", "role": "transit_tier2_a", "asn": 65005, "bmp_enabled": false},
+    {"node_id": "r6", "container_name": "bgp-poc-r6", "role": "transit_tier2_b", "asn": 65006, "bmp_enabled": false},
+    {"node_id": "r4", "container_name": "bgp-poc-r4", "role": "origin_client", "asn": 65004, "bmp_enabled": false}
+  ],
+  "edges": [
+    {"edge_id": "r1-r2", "src_node": "r1", "dst_node": "r2", "src_ip": "10.100.12.11", "dst_ip": "10.100.12.12"},
+    {"edge_id": "r1-r3", "src_node": "r1", "dst_node": "r3", "src_ip": "10.100.13.11", "dst_ip": "10.100.13.13"},
+    {"edge_id": "r2-r5", "src_node": "r2", "dst_node": "r5", "src_ip": "10.100.25.12", "dst_ip": "10.100.25.15"},
+    {"edge_id": "r3-r6", "src_node": "r3", "dst_node": "r6", "src_ip": "10.100.36.13", "dst_ip": "10.100.36.16"},
+    {"edge_id": "r5-r4", "src_node": "r5", "dst_node": "r4", "src_ip": "10.100.54.15", "dst_ip": "10.100.54.14"},
+    {"edge_id": "r6-r4", "src_node": "r6", "dst_node": "r4", "src_ip": "10.100.64.16", "dst_ip": "10.100.64.14"}
+  ]
+}
